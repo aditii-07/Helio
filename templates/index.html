@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Helio: solar panel defect check</title>
+  <meta name="description" content="Upload a photo of a solar panel and find out if it is clean, dusty, covered, or damaged.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='7' fill='%23FFB629'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/" aria-label="Helio home">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+        <circle cx="16" cy="16" r="6.5" fill="currentColor"/>
+        <g stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M16 3.5v3M16 25.5v3M3.5 16h3M25.5 16h3M7.2 7.2l2.1 2.1M22.7 22.7l2.1 2.1M24.8 7.2l-2.1 2.1M9.3 22.7l-2.1 2.1"/>
+        </g>
+      </svg>
+      <span>Helio</span>
+    </a>
+    <div id="status" class="status" data-state="loading" role="status">
+      <i class="dot" aria-hidden="true"></i><span>Checking model</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <h1>Is this panel okay?</h1>
+      <p>Drop in a photo of a solar panel. Helio tells you whether it is clean, dusty, covered or damaged, and shows where in the photo it found the problem.</p>
+    </section>
+
+    <div id="notices" class="notices"></div>
+
+    <div class="bench">
+      <section class="stage" aria-label="Panel photo">
+        <div id="drop" class="drop" role="button" tabindex="0" aria-label="Choose a solar panel photo">
+          <svg class="cells" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <linearGradient id="cellfill" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#23468a"/>
+                <stop offset="1" stop-color="#13295a"/>
+              </linearGradient>
+              <pattern id="cell" width="76" height="76" patternUnits="userSpaceOnUse">
+                <rect x="3" y="3" width="70" height="70" rx="5" fill="url(#cellfill)"/>
+                <g stroke="#c7d2e8" stroke-opacity=".55" stroke-width="1.4">
+                  <path d="M26 3v70M50 3v70"/>
+                </g>
+                <g stroke="#c7d2e8" stroke-opacity=".12" stroke-width=".8">
+                  <path d="M3 14h70M3 25h70M3 36h70M3 47h70M3 58h70M3 69h70"/>
+                </g>
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="#0a1630"/>
+            <rect width="100%" height="100%" fill="url(#cell)"/>
+          </svg>
+          <div class="glow" aria-hidden="true"></div>
+
+          <div id="dropEmpty" class="drop-empty">
+            <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path d="M24 33V12m0 0-8 8m8-8 8 8M9 36v3a3 3 0 0 0 3 3h24a3 3 0 0 0 3-3v-3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <strong>Drop a panel photo here</strong>
+            <span>or click to browse. You can also paste with Ctrl+V.</span>
+            <small>JPG, PNG or WebP, up to 12 MB</small>
+          </div>
+
+          <div id="viewer" class="viewer" hidden>
+            <img id="photo" alt="Your uploaded solar panel photo">
+            <img id="heat" alt="" aria-hidden="true">
+            <div id="scan" class="scan" hidden></div>
+          </div>
+        </div>
+        <input id="file" type="file" accept="image/*" hidden>
+
+        <div id="stageBar" class="stage-bar" hidden>
+          <div class="seg" role="group" aria-label="Image view">
+            <button type="button" id="viewPhoto" class="on" aria-pressed="true">Photo</button>
+            <button type="button" id="viewHeat" aria-pressed="false">Where it looked</button>
+          </div>
+          <label class="strength" id="strengthWrap" hidden>
+            <span>Heatmap strength</span>
+            <input id="strength" type="range" min="20" max="100" value="80">
+          </label>
+          <button type="button" id="again" class="ghost">New photo</button>
+        </div>
+      </section>
+
+      <section class="result" id="result" aria-live="polite">
+        <div id="resEmpty" class="res-empty">
+          <h2>Your result shows up here</h2>
+          <p>Helio was trained to spot six conditions.</p>
+          <ul class="legend" id="legend"></ul>
+        </div>
+
+        <div id="resBusy" class="res-busy" hidden>
+          <div class="pulse"></div>
+          <h2>Looking at your panel</h2>
+          <p>This usually takes a couple of seconds.</p>
+        </div>
+
+        <div id="resDone" class="res-done" hidden>
+          <div class="verdict">
+            <div class="verdict-text">
+              <span id="chip" class="chip" data-tone="good"><i class="dot"></i><span id="chipText">Healthy</span></span>
+              <h2 id="title">Clean</h2>
+            </div>
+            <div class="ring" aria-label="Confidence">
+              <svg viewBox="0 0 80 80" width="92" height="92" aria-hidden="true">
+                <circle cx="40" cy="40" r="34" class="ring-bg"/>
+                <circle id="ringFg" cx="40" cy="40" r="34" class="ring-fg" transform="rotate(-90 40 40)"/>
+              </svg>
+              <div class="ring-num"><b id="pct">0</b><small>% sure</small></div>
+            </div>
+          </div>
+
+          <div id="doubt" class="doubt" hidden></div>
+
+          <p id="what" class="what"></p>
+          <div class="todo">
+            <h3>What to do</h3>
+            <p id="todo"></p>
+          </div>
+
+          <h3 class="bars-title">How the model scored each condition</h3>
+          <ul id="bars" class="bars"></ul>
+        </div>
+
+        <div id="resError" class="res-error" hidden>
+          <h2 id="errTitle">Something went wrong</h2>
+          <p id="errMsg"></p>
+          <button type="button" id="retry" class="solid">Try again</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="recent" id="recent" hidden>
+      <div class="recent-head">
+        <h2>Recent scans</h2>
+        <button type="button" id="clear" class="ghost">Clear</button>
+      </div>
+      <ul id="recentList" class="recent-list"></ul>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Helio is a student project and gives a model's best guess from a photo. For anything electrical, have a qualified technician check the panel in person.</p>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
